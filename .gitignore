@@ -1,0 +1,5 @@
+.env
+public/uploads/incidents/*
+!public/uploads/incidents/.gitkeep
+vendor/
+*.log
