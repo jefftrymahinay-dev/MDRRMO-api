@@ -6,7 +6,10 @@ declare(strict_types=1);
  * POST /api/incidents/create.php
  */
 
-$allowedOrigins = [];
+$allowedOrigins = [
+    'https://tomas-oppus-mdrrmo-k007.hatchable.site',
+    'https://tomas-oppus-mdrrmo-i4na.hatchable.site',
+];
 $envOrigin = trim((string) (getenv('ALLOWED_ORIGIN') ?: ''));
 if ($envOrigin !== '') {
     foreach (explode(',', $envOrigin) as $item) {
