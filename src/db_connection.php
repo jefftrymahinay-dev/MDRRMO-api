@@ -199,7 +199,7 @@ if (!function_exists('getDatabaseConnection')) {
         );
 
         try {
-            $pdo = new PDO(
+            $conn = new PDO(
                 $dsn,
                 $cfg['user'],
                 $cfg['pass'],
@@ -210,11 +210,80 @@ if (!function_exists('getDatabaseConnection')) {
                     PDO::ATTR_TIMEOUT => 10,
                 ]
             );
-            return $pdo;
         } catch (PDOException $e) {
             error_log('MDRRMO PostgreSQL connection failed: ' . $e->getMessage());
             throw new RuntimeException('Database connection failed.', 0, $e);
         }
+
+        ensureEmergencyIncidentsTable($conn);
+        $pdo = $conn;
+        return $pdo;
+    }
+}
+
+if (!function_exists('ensureEmergencyIncidentsTable')) {
+    function ensureEmergencyIncidentsTable(PDO $pdo): void
+    {
+        static $ensured = false;
+        if ($ensured) {
+            return;
+        }
+
+        $existsStmt = $pdo->query("SELECT to_regclass('public.emergency_incidents')");
+        $regclass = $existsStmt !== false ? $existsStmt->fetchColumn() : null;
+        if (is_string($regclass) && $regclass !== '') {
+            $ensured = true;
+            return;
+        }
+
+        try {
+            $pdo->exec('CREATE EXTENSION IF NOT EXISTS postgis');
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS public.emergency_incidents (
+                    incident_id SERIAL PRIMARY KEY,
+                    emergency_type VARCHAR(64) NOT NULL,
+                    description TEXT NOT NULL,
+                    persons_affected INTEGER NOT NULL DEFAULT 0,
+                    latitude DOUBLE PRECISION NOT NULL,
+                    longitude DOUBLE PRECISION NOT NULL,
+                    gps_accuracy DOUBLE PRECISION NULL,
+                    geom geometry(Point, 4326) NOT NULL,
+                    photo_path TEXT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT 'reported',
+                    reported_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+            ");
+        } catch (PDOException $postgisEx) {
+            // Render's standard PostgreSQL instances may omit PostGIS; fall back to standard DOUBLE PRECISION lat/lng columns.
+            error_log('MDRRMO: PostGIS unavailable, using standard PostgreSQL table: ' . $postgisEx->getMessage());
+            try {
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS public.emergency_incidents (
+                        incident_id SERIAL PRIMARY KEY,
+                        emergency_type VARCHAR(64) NOT NULL,
+                        description TEXT NOT NULL,
+                        persons_affected INTEGER NOT NULL DEFAULT 0,
+                        latitude DOUBLE PRECISION NOT NULL,
+                        longitude DOUBLE PRECISION NOT NULL,
+                        gps_accuracy DOUBLE PRECISION NULL,
+                        photo_path TEXT NULL,
+                        status VARCHAR(32) NOT NULL DEFAULT 'reported',
+                        reported_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                ");
+            } catch (PDOException $raceEx) {
+                $checkAgain = $pdo->query("SELECT to_regclass('public.emergency_incidents')");
+                $existsNow = $checkAgain !== false ? $checkAgain->fetchColumn() : null;
+                if (!is_string($existsNow) || $existsNow === '') {
+                    throw $raceEx;
+                }
+            }
+        }
+
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_emergency_incidents_reported_at ON public.emergency_incidents (reported_at DESC, incident_id DESC)');
+        $ensured = true;
     }
 }
 
