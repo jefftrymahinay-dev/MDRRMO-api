@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Tomas Oppus MDRRMO Emergency Reporting API
- * POST /api/incidents/create.php
+ * POST /api/incidents/create.php,
  */
 
 $allowedOrigins = [
