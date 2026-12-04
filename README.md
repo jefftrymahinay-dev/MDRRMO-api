@@ -1,4 +1,4 @@
-# Tomas Oppus MDRRMO Emergency Reporting REST API (MAhinay)
+# Tomas Oppus MDRRMO Emergency Reporting REST API (MAhinay).
 
 
 PHP 8.3 + PostgreSQL/PostGIS REST API for the **Municipality of Tomas Oppus, Southern Leyte** MDRRMO Constituents Website and Command Center.
